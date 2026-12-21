@@ -72,6 +72,7 @@ class PhysarumNetwork:
 
     def update(self, adjacency: np.ndarray, activity: np.ndarray) -> np.ndarray:
         adj = np.maximum(np.asarray(adjacency, dtype=np.float64), 0.0)
+        adj = 0.5 * (adj + adj.T)
         activity = _normalise(np.asarray(activity, dtype=np.float64))
         demand = np.sqrt(np.outer(activity, activity))
         target = adj * demand
@@ -229,7 +230,7 @@ class HybridCognitiveController:
         policy = {c: float(probs_arr[i]) for i, c in enumerate(CHANNELS)}
         confidence = float(np.clip(1.0 - self.metrics.prediction_error_ema, 0.05, 0.99))
         decision = HybridDecision(
-            born_probs={c: float(born_vec[i]) for i, c in enumerate(CHANNELS)},
+            born_probs={str(name): float(value) for name, value in born_probs.items()},
             policy_probs=policy,
             scores=scores,
             expected_rewards=expected,
