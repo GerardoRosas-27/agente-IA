@@ -417,6 +417,10 @@ class MyceliumGUIApp:
             ("entropy", "Entropía S(ρ)"),
             ("coherence", "Coherencia l₁"),
             ("err", "‖ΣM†M - I‖"),
+            ("confidence", "Confianza meta"),
+            ("prediction_error", "Error predictivo"),
+            ("anomaly", "Anomalía sensorial"),
+            ("temperature", "Temperatura"),
         )
         for key, label in metric_rows:
             row = tk.Frame(right_col, bg=self.CARD)
@@ -496,7 +500,8 @@ class MyceliumGUIApp:
         rec = self.sim.brain.last_record
         if rec is not None:
             col = self.CHANNEL_COLORS.get(rec.outcome, self.ACCENT)
-            self.lbl_outcome.configure(text=f"M_{rec.outcome}", fg=col)
+            policy_p = rec.policy_probs.get(rec.outcome, 0.0) if rec.policy_probs else 0.0
+            self.lbl_outcome.configure(text=f"M_{rec.outcome} · π={policy_p:.2f}", fg=col)
             for ch in POVM_CHANNELS:
                 bar_bg, rect, lbl_val = self.prob_bars[ch]
                 prob = rec.born_probs.get(ch, 0.0)
@@ -507,6 +512,10 @@ class MyceliumGUIApp:
             self.metric_labels["entropy"].configure(text=f"{rec.von_neumann_entropy:.2f}")
             self.metric_labels["coherence"].configure(text=f"{rec.coherence_l1:.2f}")
             self.metric_labels["err"].configure(text=f"{rec.completeness_error:.1e}")
+            self.metric_labels["confidence"].configure(text=f"{rec.confidence:.2f}")
+            self.metric_labels["prediction_error"].configure(text=f"{rec.prediction_error:.2f}")
+            self.metric_labels["anomaly"].configure(text=f"{rec.anomaly:.2f}")
+            self.metric_labels["temperature"].configure(text=f"{rec.temperature:.2f}")
 
         cells = int(self.sim.alive.sum())
         total_e = float(self.sim.energy[self.sim.alive].sum())
@@ -658,6 +667,10 @@ def main(argv: Optional[List[str]] = None) -> None:
         help="Escenario inicial de nutrientes, toxinas y obstáculos.",
     )
     parser.add_argument("--seed", type=int, default=42, help="Semilla aleatoria.")
+    parser.add_argument(
+        "--selection-mode", choices=("hybrid", "born"), default="hybrid",
+        help="Política híbrida adaptativa o selección directa por Born (baseline).",
+    )
     parser.add_argument("--width", type=int, default=160, help="Ancho en píxeles-célula.")
     parser.add_argument("--height", type=int, default=120, help="Alto en píxeles-célula.")
     parser.add_argument(
@@ -699,6 +712,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         height=args.height,
         scenario=args.scenario,
         seed=args.seed,
+        selection_mode=args.selection_mode,
     )
 
     if args.headless:
