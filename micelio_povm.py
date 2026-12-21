@@ -496,7 +496,7 @@ class POVMQuantumBrain:
             active_p = np.array([born_probs[k] for k in active_channels], dtype=np.float64)
             active_p /= max(float(active_p.sum()), 1e-12)
             chosen_name = active_channels[int(self.rng.choice(len(active_channels), p=active_p))]
-            policy_probs = {k: float(born_probs[k]) for k in active_channels}
+            policy_probs = {k: float(active_p[i]) for i, k in enumerate(active_channels)}
 
         # === ECUACIÓN CENTRAL: rho' = (M_m rho M_m^dagger) / Tr(M_m^dagger M_m rho) ===
         rho_post, denom = self.apply_povm_update(self.rho, operators[chosen_name])
