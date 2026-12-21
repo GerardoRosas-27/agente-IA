@@ -154,7 +154,7 @@ class HybridCognitiveController:
         self.use_born_prior = bool(use_born_prior)
         self.aco = AntColonyMemory()
         self.physarum = PhysarumNetwork(dim)
-        self.immune = ImmuneAnomalyMemory(dim)
+        self.immune = ImmuneAnomalyMemory(4 * dim + 1)
         self.metrics = MetaMetrics()
         self.last_decision: Optional[HybridDecision] = None
         self.last_action: Optional[str] = None
