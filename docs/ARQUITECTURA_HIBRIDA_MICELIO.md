@@ -45,7 +45,7 @@ El constructor de `POVMQuantumBrain` y `MyceliumSimulation` acepta:
 - `selection_mode="hybrid"` (predeterminado): política híbrida ACO + Physarum + Active Inference aproximada + AIS + feedback.
 - `selection_mode="born"`: selección directa según Born entre los cuatro canales de acción. La masa del canal `sombra` permanece registrada, pero no es una acción.
 
-Usar las mismas semillas, escenarios, duración y condiciones iniciales para comparar ambos modos. Para experimentos publicables, añadir un baseline softmax simple y ablaciones individuales de cada mecanismo.
+Usar las mismas semillas, escenarios, duración y condiciones iniciales para comparar ambos modos. El CLI permite ejecutar ambos: `python micelio_gui.py --headless --selection-mode hybrid` y `python micelio_gui.py --headless --selection-mode born`.
 
 ## Telemetría
 
