@@ -74,7 +74,9 @@ class PhysarumNetwork:
         adj = np.maximum(np.asarray(adjacency, dtype=np.float64), 0.0)
         adj = 0.5 * (adj + adj.T)
         activity = _normalise(np.asarray(activity, dtype=np.float64))
-        demand = np.sqrt(np.outer(activity, activity))
+        # Un nodo activo puede reforzar sus enlaces de salida aunque el destino aún
+        # tenga poca actividad: la demanda del enlace usa la media de ambos extremos.
+        demand = 0.5 * (activity[:, None] + activity[None, :])
         target = adj * demand
         self.conductance = (1.0 - self.decay) * self.conductance + self.gain * target
         self.conductance = np.maximum(self.conductance, 0.0)
