@@ -149,6 +149,7 @@ class POVMQuantumBrain:
         self.rng = np.random.default_rng(seed)
         self.controller = HybridCognitiveController(self.dim, seed=seed + 101)
         self.last_prediction_error = 0.0
+        self.feedback_pending = False
 
         # Centros espaciales de los K modos base |k>
         xs = (np.arange(grid_x, dtype=np.float64) + 0.5) * (width / grid_x)
@@ -444,6 +445,7 @@ class POVMQuantumBrain:
             energy_ratio=energy_ratio,
         )
         self.last_operators = operators
+        self.feedback_pending = self.selection_mode == "hybrid"
 
         completeness_sum = np.zeros((self.dim, self.dim), dtype=np.complex128)
         born_probs: Dict[str, float] = {}
@@ -548,8 +550,9 @@ class POVMQuantumBrain:
 
     def observe_outcome(self, reward: float) -> float:
         """Entrega al controlador una recompensa observada (proxy 0..1) del simulador."""
-        if self.selection_mode != "hybrid":
+        if self.selection_mode != "hybrid" or not self.feedback_pending:
             return 0.0
+        self.feedback_pending = False
         self.last_prediction_error = self.controller.feedback(reward)
         if self.last_record is not None:
             self.last_record.prediction_error = self.last_prediction_error
@@ -713,6 +716,7 @@ class MyceliumSimulation:
         self.brain.rng = np.random.default_rng(self.seed + 7)
         self.brain.controller = HybridCognitiveController(self.brain.dim, seed=self.seed + 101)
         self.brain.last_prediction_error = 0.0
+        self.brain.feedback_pending = False
         self.brain.reset_centered(float(self.core_x), float(self.core_y))
         self._update_povm()
 
