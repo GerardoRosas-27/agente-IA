@@ -200,7 +200,12 @@ class HybridCognitiveController:
         }
         activity = 0.35 * vectors["nutrientes"] + 0.30 * vectors["explorar"] + 0.20 * vectors["evitar"] + 0.15 * vectors["conservar"]
         conductance = self.physarum.update(sector_connectivity, activity)
-        network_support = float(np.mean(conductance)) if conductance.size else 0.0
+        # El soporte de Physarum se calcula por canal: favorece alternativas conectadas
+        # con el patrón de actividad actual, no añade un sesgo constante a todas.
+        network_support = {
+            channel: float(vectors[channel] @ conductance @ activity)
+            for channel in CHANNELS
+        }
 
         max_nut = float(np.max(nut)) if nut.size else 0.0
         max_tox = float(np.max(tox)) if tox.size else 0.0
@@ -225,7 +230,7 @@ class HybridCognitiveController:
             risk_penalty = max_tox if channel in ("nutrientes", "explorar") else 0.0
             scores[channel] = (
                 1.35 * utility + 0.85 * epistemic + 0.20 * pheromone
-                + 0.18 * prior + 0.12 * network_support
+                + 0.18 * prior + 0.12 * network_support[channel]
                 - 0.75 * risk_penalty
             )
         probs_arr = _softmax(np.array([scores[c] for c in CHANNELS]), self.temperature)
