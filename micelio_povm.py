@@ -37,6 +37,8 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+from adaptive_algorithms import HybridCognitiveController, CHANNELS
+
 
 # Vecindad 8-conexa en sentido horario alrededor de (y, x):
 #   0:(-1,-1)  1:(-1, 0)  2:(-1,+1)
@@ -110,6 +112,12 @@ class POVMUpdateRecord:
     purity: float
     coherence_l1: float
     completeness_error: float
+    policy_probs: Optional[Dict[str, float]] = None
+    decision_scores: Optional[Dict[str, float]] = None
+    confidence: float = 0.5
+    prediction_error: float = 0.0
+    anomaly: float = 0.0
+    temperature: float = 0.75
 
 
 class POVMQuantumBrain:
@@ -128,13 +136,19 @@ class POVMQuantumBrain:
         grid_x: int = 6,
         grid_y: int = 4,
         seed: int = 42,
+        selection_mode: str = "hybrid",
     ) -> None:
+        if selection_mode not in ("hybrid", "born"):
+            raise ValueError("selection_mode debe ser 'hybrid' o 'born'")
+        self.selection_mode = selection_mode
         self.width = width
         self.height = height
         self.grid_x = grid_x
         self.grid_y = grid_y
         self.dim = grid_x * grid_y
         self.rng = np.random.default_rng(seed)
+        self.controller = HybridCognitiveController(self.dim, seed=seed + 101)
+        self.last_prediction_error = 0.0
 
         # Centros espaciales de los K modos base |k>
         xs = (np.arange(grid_x, dtype=np.float64) + 0.5) * (width / grid_x)
@@ -452,14 +466,35 @@ class POVMQuantumBrain:
         for idx, name in enumerate(POVM_CHANNELS):
             born_probs[name] = float(p_vec[idx])
 
-        # Inferencia Activa: el organismo enfoca una de sus 4 lámparas activas según Born
-        # (si el resultado espontáneo fuera 'sombra' sobre toxina, activa 'evitar' para huir)
-        active_channels = ("nutrientes", "explorar", "evitar", "conservar")
-        active_p = np.array([born_probs[k] for k in active_channels], dtype=np.float64)
-        active_p = np.power(np.maximum(active_p, 1e-12), 1.30)
-        active_p /= active_p.sum()
-        chosen_idx = int(self.rng.choice(len(active_channels), p=active_p))
-        chosen_name = active_channels[chosen_idx]
+        # Política híbrida: Born se conserva intacta como distribución física formal;
+        # ACO, Physarum, Active Inference aproximada y AIS generan una política separada.
+        policy_probs: Dict[str, float]
+        decision_scores: Dict[str, float] = {}
+        confidence = 0.5
+        anomaly = 0.0
+        temperature = self.controller.temperature
+        if self.selection_mode == "hybrid":
+            decision = self.controller.decide(
+                born_probs=born_probs,
+                nutrients=nut_sense,
+                toxins=tox_sense,
+                frontier=frontier_sense,
+                veins=vein_sense,
+                energy_ratio=energy_ratio,
+                sector_connectivity=sector_connectivity,
+            )
+            policy_probs = decision.policy_probs
+            decision_scores = decision.scores
+            confidence = decision.confidence
+            anomaly = decision.anomaly
+            temperature = decision.temperature
+            chosen_name = self.controller.select(decision)
+        else:
+            active_channels = ("nutrientes", "explorar", "evitar", "conservar")
+            active_p = np.array([born_probs[k] for k in active_channels], dtype=np.float64)
+            active_p /= max(float(active_p.sum()), 1e-12)
+            chosen_name = active_channels[int(self.rng.choice(len(active_channels), p=active_p))]
+            policy_probs = {k: float(born_probs[k]) for k in active_channels}
 
         # === ECUACIÓN CENTRAL: rho' = (M_m rho M_m^dagger) / Tr(M_m^dagger M_m rho) ===
         rho_post, denom = self.apply_povm_update(self.rho, operators[chosen_name])
@@ -501,9 +536,25 @@ class POVMQuantumBrain:
             purity=purity,
             coherence_l1=coherence_l1,
             completeness_error=completeness_error,
+            policy_probs=policy_probs,
+            decision_scores=decision_scores,
+            confidence=confidence,
+            prediction_error=self.last_prediction_error,
+            anomaly=anomaly,
+            temperature=temperature,
         )
         self.last_record = record
         return record
+
+    def observe_outcome(self, reward: float) -> float:
+        """Entrega al controlador una recompensa observada (proxy 0..1) del simulador."""
+        if self.selection_mode != "hybrid":
+            return 0.0
+        self.last_prediction_error = self.controller.feedback(reward)
+        if self.last_record is not None:
+            self.last_record.prediction_error = self.last_prediction_error
+            self.last_record.confidence = self.controller.metrics.confidence
+        return self.last_prediction_error
 
     def project_attention_field(self) -> np.ndarray:
         """
@@ -574,12 +625,14 @@ class MyceliumSimulation:
         scenario: str = "forrajeo",
         seed: int = 42,
         povm_interval: int = 3,
+        selection_mode: str = "hybrid",
     ) -> None:
         self.width = width
         self.height = height
         self.scenario = scenario
         self.seed = seed
         self.povm_interval = max(1, povm_interval)
+        self.selection_mode = selection_mode
         self.rng = np.random.default_rng(seed)
 
         self.brain = POVMQuantumBrain(
@@ -588,6 +641,7 @@ class MyceliumSimulation:
             grid_x=6,
             grid_y=4,
             seed=seed,
+            selection_mode=selection_mode,
         )
 
         # Capas celulares del organismo unicelular
@@ -1330,6 +1384,7 @@ class MyceliumSimulation:
                 self.spore_reserve -= release
 
         # 3. Absorción de nutrientes y daño por toxinas en cada píxel-célula
+        absorbed_before = self.total_absorbed
         feeding = self.alive & (self.nutrients > 0.0)
         if np.any(feeding):
             uptake_cap = 0.048 * (0.45 + 0.55 * self.biomass[feeding])
@@ -1385,7 +1440,17 @@ class MyceliumSimulation:
         # 8. Poda conservativa con reciclaje energético (invariante unicelular)
         pruned = self._prune_starved_cells()
 
+        # Retroalimentación con resultados observables del tick (recompensa proxy).
         rec = self.brain.last_record
+        if rec is not None and self.selection_mode == "hybrid":
+            absorbed_now = float(self.total_absorbed - absorbed_before) if 'absorbed_before' in locals() else 0.0
+            action_reward = {
+                "nutrientes": np.clip(absorbed_now / 0.18, 0.0, 1.0),
+                "explorar": np.clip(sprouted / 12.0, 0.0, 1.0),
+                "evitar": np.clip(1.0 - float(self.energy[self.alive & (self.toxins > 0.0)].size) / max(int(self.alive.sum()), 1), 0.0, 1.0),
+                "conservar": np.clip(float(self.energy[self.alive].mean()) if np.any(self.alive) else 0.0, 0.0, 1.0),
+            }.get(rec.outcome, 0.0)
+            self.brain.observe_outcome(float(action_reward))
         stats = {
             "tick": float(self.tick),
             "cells": float(int(self.alive.sum())),
@@ -1401,6 +1466,12 @@ class MyceliumSimulation:
             "surprise": rec.surprise if rec else 0.0,
             "purity": rec.purity if rec else 0.0,
             "coherence": rec.coherence_l1 if rec else 0.0,
+            "attention_confidence": rec.confidence if rec else 0.0,
+            "prediction_error": rec.prediction_error if rec else 0.0,
+            "sensory_anomaly": rec.anomaly if rec else 0.0,
+            "selection_temperature": rec.temperature if rec else 0.0,
+            "born_selected_probability": rec.born_probs.get(rec.outcome, 0.0) if rec else 0.0,
+            "policy_selected_probability": rec.policy_probs.get(rec.outcome, 0.0) if rec and rec.policy_probs else 0.0,
         }
         self.history.append(stats)
         return stats
