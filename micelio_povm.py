@@ -711,6 +711,8 @@ class MyceliumSimulation:
             self._diffuse_odor()
 
         self.brain.rng = np.random.default_rng(self.seed + 7)
+        self.brain.controller = HybridCognitiveController(self.brain.dim, seed=self.seed + 101)
+        self.brain.last_prediction_error = 0.0
         self.brain.reset_centered(float(self.core_x), float(self.core_y))
         self._update_povm()
 
