@@ -62,3 +62,26 @@ python -m unittest -v tests/test_micelio_povm.py
 - `micelio_povm.py`: cerebro cuántico `POVMQuantumBrain` y motor celular `MyceliumSimulation`.
 - `micelio_gui.py`: interfaz gráfica interactiva Tkinter + visor de $|\rho|$ + modo headless.
 - `tests/test_micelio_povm.py`: pruebas matemáticas del POVM e invariante unicelular en los 3 escenarios.
+
+
+## Control híbrido adaptativo (nuevo)
+
+La rama experimental incorpora una política híbrida que combina:
+- **POVM/Born** como distribución formal de resultados, registrada sin alterarla.
+- **Active Inference aproximada** para ponderar utilidad y ganancia informativa.
+- **ACO** para memoria de decisiones mediante feromonas.
+- **Physarum** para refuerzo/debilitamiento de conductancias sectoriales.
+- **AIS** para detección estadística de anomalías sensoriales.
+- **Supervisión adaptativa** para comparar recompensa esperada y observada, calibrar confianza y ajustar exploración.
+
+El modo predeterminado es `selection_mode="hybrid"`. Para un control Born directo, usar `selection_mode="born"` al crear `MyceliumSimulation`.
+
+La política de acción (`policy_probs`) se mantiene separada de las probabilidades Born (`born_probs`). La recompensa actual es un proxy calculado a partir de absorción, crecimiento, contacto con toxinas y energía; por tanto, esta versión demuestra integración de control adaptativo, no metacognición biológica.
+
+Documentación detallada: [docs/ARQUITECTURA_HIBRIDA_MICELIO.md](docs/ARQUITECTURA_HIBRIDA_MICELIO.md).
+
+Pruebas adicionales:
+
+```bash
+python -m unittest -v tests/test_micelio_povm.py tests/test_hybrid_algorithms.py
+```
